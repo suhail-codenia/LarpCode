@@ -1,0 +1,51 @@
+name: macos-cli
+
+# Builds the CLI for macOS (host target: darwin/arm64) on a GitHub-hosted
+# runner. The published release does not ship a darwin binary; this job
+# produces one as a build artifact.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos-cli:
+    name: build-macos-cli (arm64)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Resolve version
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          echo "version=$version" >> "$GITHUB_ENV"
+      - name: Build CLI for macOS (host target)
+        env:
+          OPENCODE_VERSION: "${{ env.version }}"
+          LARPCODE_CLI_DISTRIBUTION: "1"
+        run: bun run packages/cli/script/build.ts --single --skip-install --outdir=dist-cli-mac
+      - name: Smoke test
+        run: |
+          binary="packages/cli/dist-cli-mac/cli-darwin-arm64/bin/opencode"
+          reported="$($binary --version)"
+          echo "$reported"
+          test -x "$binary"
+          test "$reported" = "larpcode v${{ env.version }}"
+      - name: Upload macOS CLI
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-cli-arm64
+          path: packages/cli/dist-cli-mac/cli-darwin-arm64/bin
+          if-no-files-found: error
+          retention-days: 7
